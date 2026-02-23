@@ -1,0 +1,44 @@
+================================================================================
+RELATÓRIO DE REFATORAÇÃO DE CÓDIGO: APLICAÇÃO DE PRINCÍPIOS SOLID E OOD
+Módulo: Processamento de Pedidos (OrderService)
+================================================================================
+
+1. O PROBLEMA: VIOLAÇÕES NO CÓDIGO ORIGINAL
+--------------------------------------------------------------------------------
+O código original da classe `OrderService` sofria do anti-padrão "God Class" (Classe Deus), concentrando múltiplas responsabilidades e apresentando forte acoplamento.
+
+- Violação de SRP: A classe calculava preços, definia regras de pagamento via estruturas condicionais (if/else), simulava acesso a banco de dados e envio de e-mail. Mudanças em qualquer uma dessas áreas forçariam a alteração da classe.
+- Violação de OCP: A adição de um novo método de pagamento exigiria a modificação do método `processOrder` (adicionando um novo `else if`), quebrando o princípio de que a classe deve estar fechada para modificação.
+- Violação de DIP: O módulo de alto nível (`OrderService`) dependia de implementações de baixo nível ("hardcoded" no método), em vez de depender de abstrações (interfaces).
+
+2. A SOLUÇÃO: APLICAÇÃO DOS PRINCÍPIOS SOLID
+--------------------------------------------------------------------------------
+A refatoração dividiu o sistema em componentes menores, coesos e testáveis.
+
+
+* SRP (Single Responsibility Principle - Princípio da Responsabilidade Única):
+  - Como foi aplicado: Cada classe agora tem apenas um motivo para mudar.
+    - `PixPayment`, `CreditCardPayment`: Cuidam apenas da lógica de seus respectivos pagamentos.
+    - `DatabaseOrderRepository`: Cuida apenas da persistência de dados.
+    - `SmtpEmailService`: Cuida apenas do envio de notificações.
+    - `OrderService`: Tornou-se um "orquestrador". Sua única responsabilidade é ditar o fluxo do pedido (calcular, pagar, salvar, notificar).
+
+* OCP (Open/Closed Principle - Princípio do Aberto/Fechado):
+  - Como foi aplicado: O uso do Padrão Strategy na interface `PaymentStrategy` permite que novos métodos de pagamento (como `CryptoPayment`) sejam adicionados ao sistema apenas criando uma nova classe que implemente a interface, sem alterar uma única linha de código do `OrderService`.
+
+* LSP (Liskov Substitution Principle - Princípio da Substituição de Liskov):
+  - Como foi aplicado: Qualquer classe que implemente `PaymentStrategy` pode ser passada para o método `processOrder` sem quebrar o comportamento do programa. O `OrderService` confia no contrato da interface (`processPayment`) e não precisa saber qual é a classe filha específica que está sendo executada.
+
+* ISP (Interface Segregation Principle - Princípio da Segregação de Interface):
+  - Como foi aplicado: Criamos interfaces específicas para cada necessidade (`PaymentStrategy`, `OrderRepository`, `EmailService`). O `OrderService` não depende de uma interface "gigante" que o force a implementar métodos que não usa. Cada contrato é enxuto e direto ao ponto.
+
+* DIP (Dependency Inversion Principle - Princípio da Inversão de Dependência):
+  - Como foi aplicado: Removemos a instanciação de objetos e lógicas concretas de dentro do `OrderService`. Agora, as dependências são injetadas via construtor. O `OrderService` (alto nível) depende das interfaces `OrderRepository` e `EmailService` (abstrações), e não das classes `DatabaseOrderRepository` ou `SmtpEmailService` (detalhes).
+
+3. JUSTIFICATIVAS ARQUITETURAIS (DESIGN ORIENTADO A OBJETOS - OOD)
+--------------------------------------------------------------------------------
+As decisões tomadas baseiam-se em dois pilares fundamentais de OOD: Alto Coesão e Baixo Acoplamento.
+
+- Favorecer a Composição sobre a Herança: Em vez de criar subclasses como `OrderServicePix` ou `OrderServiceCreditCard`, compomos o `OrderService` com um comportamento de pagamento dinâmico injetado em tempo de execução.
+- Polimorfismo: Elimina o "Code Smell" (cheiro de código ruim) dos múltiplos `if/else` encadeados. A JVM decide em tempo de execução qual implementação de `processPayment` chamar, deixando o código mais limpo.
+- Testabilidade (Injeção de Dependência): A arquitetura atual permite a criação de "Mocks" (objetos falsos) para testes unitários. É possível testar o cálculo do `OrderService` injetando um repositório vazio e um serviço de e-mail mudo, garantindo que o teste avalie apenas a regra de negócio sem efeitos colaterais.
